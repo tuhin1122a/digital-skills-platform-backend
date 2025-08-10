@@ -8,21 +8,24 @@ datasource db {
 }
 
 model User {
-  id          String       @id @default(auto()) @map("_id") @db.ObjectId
-  name        String
-  email       String       @unique
-  password    String
-  phone       String?      
-  role        Role         @default(STUDENT)
-  isVerified  Boolean      @default(false)
-  otpCode     String?      
-  otpExpiry   DateTime?    
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                   String       @id @default(auto()) @map("_id") @db.ObjectId
+  name                 String
+  email                String       @unique
+  password             String
+  phone                String?
+  role                 Role         @default(STUDENT)
+  isVerified           Boolean      @default(false)
+  otpCode              String?      // optional OTP code
+  otpExpiry            DateTime?
 
-  // Relations
-  testResults TestResult[]
-  certificates Certificate[]
+  resetPasswordToken   String?      // optional reset token
+  resetPasswordExpiry  DateTime?    // optional token expiry
+
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  testResults          TestResult[]
+  certificates         Certificate[]
 }
 
 model Question {
@@ -40,7 +43,7 @@ model TestResult {
   id             String     @id @default(auto()) @map("_id") @db.ObjectId
   userId         String     @db.ObjectId
   step           Int        // 1, 2, or 3
-  competency     String     // নতুন ফিল্ড যোগ করলাম
+  competency     String
   score          Float      // percentage 0-100
   totalQuestions Int
   correctAnswers Int
@@ -57,12 +60,12 @@ enum CertificateLevel {
 }
 
 model Certificate {
-  id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String   @db.ObjectId
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String           @db.ObjectId
   level          CertificateLevel
   competency     String?
   certificateData String?
-  issuedAt       DateTime @default(now())
+  issuedAt       DateTime         @default(now())
   certificateUrl String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

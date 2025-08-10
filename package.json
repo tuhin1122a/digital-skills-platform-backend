@@ -23,13 +23,21 @@
     "express-rate-limit": "^7.1.5",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^6.9.7"
+    "nodemailer": "^6.9.7",
+    "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
     "nodemon": "^3.0.2",
     "prisma": "^5.7.0"
   },
-  "keywords": ["express", "prisma", "mongodb", "jwt", "assessment", "competency"],
+  "keywords": [
+    "express",
+    "prisma",
+    "mongodb",
+    "jwt",
+    "assessment",
+    "competency"
+  ],
   "author": "Your Name",
   "license": "MIT"
 }

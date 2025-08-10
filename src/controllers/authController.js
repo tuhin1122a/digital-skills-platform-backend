@@ -1,7 +1,9 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { PrismaClient } = require("@prisma/client");
 const { generateOTP, sendOTPEmail } = require("../utils/otp");
+const { sendResetPasswordEmail } = require("../utils/email");
 const { validateEmail, validatePassword } = require("../utils/validation");
 
 const prisma = new PrismaClient();
@@ -11,11 +13,10 @@ class AuthController {
   static async register(req, res) {
     try {
       const { name, email, password, phone, role = "STUDENT" } = req.body;
-      console.log("Registering user:", { name, email, phone, role });
 
-      // Validation (তুমি আগেই করেছো)
+      // Validation (assumed done before)
 
-      // Check if user already exists
+      // Check if user exists
       const existingUser = await prisma.user.findUnique({ where: { email } });
       if (existingUser) {
         return res.status(409).json({
@@ -28,11 +29,11 @@ class AuthController {
       const saltRounds = 12;
       const hashedPassword = await bcrypt.hash(password, saltRounds);
 
-      // Generate OTP
+      // Generate OTP for email verification
       const otpCode = generateOTP();
-      const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 মিনিট
+      const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 min
 
-      // Create user with OTP and isVerified=false
+      // Create user (unverified)
       const user = await prisma.user.create({
         data: {
           name,
@@ -59,8 +60,7 @@ class AuthController {
 
       res.status(201).json({
         success: true,
-        message:
-          "User registered successfully. Please verify your email with the OTP sent.",
+        message: "User registered. Please verify your email with the OTP sent.",
         data: { user },
       });
     } catch (error) {
@@ -75,64 +75,51 @@ class AuthController {
       const { email, otpCode } = req.body;
 
       if (!email || !otpCode) {
-        return res.status(400).json({
-          success: false,
-          message: "Email and OTP code are required",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "Email and OTP code are required" });
       }
 
-      const user = await prisma.user.findUnique({
-        where: { email },
-      });
+      const user = await prisma.user.findUnique({ where: { email } });
 
       if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: "User not found",
-        });
+        return res
+          .status(404)
+          .json({ success: false, message: "User not found" });
       }
 
       if (user.isVerified) {
-        return res.status(400).json({
-          success: false,
-          message: "User already verified",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "User already verified" });
       }
 
       if (!user.otpCode || user.otpCode !== otpCode) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid OTP code",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "Invalid OTP code" });
       }
 
       if (new Date() > user.otpExpiry) {
-        return res.status(400).json({
-          success: false,
-          message: "OTP code has expired",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "OTP code has expired" });
       }
 
-      // Update user as verified
+      // Mark user as verified
       await prisma.user.update({
         where: { id: user.id },
-        data: {
-          isVerified: true,
-          otpCode: null,
-          otpExpiry: null,
-        },
+        data: { isVerified: true, otpCode: null, otpExpiry: null },
       });
 
-      res.status(200).json({
-        success: true,
-        message: "Email verified successfully",
-      });
+      res
+        .status(200)
+        .json({ success: true, message: "Email verified successfully" });
     } catch (error) {
       console.error("OTP verification error:", error);
-      res.status(500).json({
-        success: false,
-        message: "OTP verification failed",
-      });
+      res
+        .status(500)
+        .json({ success: false, message: "OTP verification failed" });
     }
   }
 
@@ -142,47 +129,35 @@ class AuthController {
       const { email, password } = req.body;
 
       if (!email || !password) {
-        return res.status(400).json({
-          success: false,
-          message: "Email and password are required",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "Email and password are required" });
       }
 
-      // Find user
-      const user = await prisma.user.findUnique({
-        where: { email },
-      });
+      const user = await prisma.user.findUnique({ where: { email } });
 
       if (!user) {
-        return res.status(401).json({
-          success: false,
-          message: "Invalid credentials",
-        });
+        return res
+          .status(401)
+          .json({ success: false, message: "Invalid credentials" });
       }
 
-      // Check password
       const isPasswordValid = await bcrypt.compare(password, user.password);
       if (!isPasswordValid) {
-        return res.status(401).json({
-          success: false,
-          message: "Invalid credentials",
-        });
+        return res
+          .status(401)
+          .json({ success: false, message: "Invalid credentials" });
       }
 
       if (!user.isVerified) {
-        return res.status(401).json({
-          success: false,
-          message: "Please verify your email first",
-        });
+        return res
+          .status(401)
+          .json({ success: false, message: "Please verify your email first" });
       }
 
       // Generate JWT token
       const token = jwt.sign(
-        {
-          userId: user.id,
-          email: user.email,
-          role: user.role,
-        },
+        { userId: user.id, email: user.email, role: user.role },
         process.env.JWT_SECRET,
         { expiresIn: process.env.JWT_EXPIRES_IN || "24h" }
       );
@@ -202,10 +177,7 @@ class AuthController {
       });
     } catch (error) {
       console.error("Login error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Login failed",
-      });
+      res.status(500).json({ success: false, message: "Login failed" });
     }
   }
 
@@ -226,16 +198,12 @@ class AuthController {
         },
       });
 
-      res.status(200).json({
-        success: true,
-        data: { user },
-      });
+      res.status(200).json({ success: true, data: { user } });
     } catch (error) {
       console.error("Get profile error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Failed to get profile",
-      });
+      res
+        .status(500)
+        .json({ success: false, message: "Failed to get profile" });
     }
   }
 
@@ -244,15 +212,13 @@ class AuthController {
     try {
       const { name, phone } = req.body;
       const updateData = {};
-
       if (name) updateData.name = name;
       if (phone) updateData.phone = phone;
 
       if (Object.keys(updateData).length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: "No valid fields to update",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "No valid fields to update" });
       }
 
       const updatedUser = await prisma.user.update({
@@ -275,10 +241,9 @@ class AuthController {
       });
     } catch (error) {
       console.error("Update profile error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Failed to update profile",
-      });
+      res
+        .status(500)
+        .json({ success: false, message: "Failed to update profile" });
     }
   }
 
@@ -288,31 +253,26 @@ class AuthController {
       const { email } = req.body;
 
       if (!email) {
-        return res.status(400).json({
-          success: false,
-          message: "Email is required",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "Email is required" });
       }
 
-      const user = await prisma.user.findUnique({
-        where: { email },
-      });
+      const user = await prisma.user.findUnique({ where: { email } });
 
       if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: "User not found",
-        });
+        return res
+          .status(404)
+          .json({ success: false, message: "User not found" });
       }
 
       if (user.isVerified) {
-        return res.status(400).json({
-          success: false,
-          message: "User already verified",
-        });
+        return res
+          .status(400)
+          .json({ success: false, message: "User already verified" });
       }
 
-      // Generate new OTP
+      // Generate new OTP & expiry
       const otpCode = generateOTP();
       const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -323,16 +283,138 @@ class AuthController {
 
       await sendOTPEmail(email, otpCode, user.name);
 
-      res.status(200).json({
-        success: true,
-        message: "OTP sent successfully",
-      });
+      res.status(200).json({ success: true, message: "OTP sent successfully" });
     } catch (error) {
       console.error("Resend OTP error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Failed to resend OTP",
+      res.status(500).json({ success: false, message: "Failed to resend OTP" });
+    }
+  }
+
+  // Forgot Password: send reset link
+  static async forgotPassword(req, res) {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Email is required" });
+      }
+
+      const user = await prisma.user.findUnique({ where: { email } });
+      if (!user) {
+        // Don't reveal if email exists or not
+        return res.status(200).json({
+          success: true,
+          message: "If this email is registered, a reset link has been sent",
+        });
+      }
+
+      // Generate token and expiry
+      const resetToken = crypto.randomBytes(32).toString("hex");
+      const resetExpiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      // Save to user
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordToken: resetToken,
+          resetPasswordExpiry: resetExpiry,
+        },
       });
+
+      // Create reset URL
+      const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+
+      // Send email
+      await sendResetPasswordEmail(user.email, user.name, resetUrl);
+
+      res.status(200).json({
+        success: true,
+        message: "If this email is registered, a reset link has been sent",
+      });
+    } catch (error) {
+      console.error("Forgot password error:", error);
+      res.status(500).json({ success: false, message: "Server error" });
+    }
+  }
+
+  // Verify Reset Token
+  static async verifyResetToken(req, res) {
+    try {
+      const { token } = req.body;
+      console.log("Received token:", token); // এটা যোগ করো
+      if (!token) {
+        return res
+          .status(400)
+          .json({ valid: false, error: "Token is required" });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          resetPasswordToken: token,
+          resetPasswordExpiry: { gt: new Date() },
+        },
+      });
+
+      if (!user) {
+        return res
+          .status(400)
+          .json({ valid: false, error: "Invalid or expired reset token" });
+      }
+
+      res.status(200).json({ valid: true });
+    } catch (error) {
+      console.error("Verify reset token error:", error);
+      res.status(500).json({ valid: false, error: "Server error" });
+    }
+  }
+  // Reset Password: verify token and update password
+  static async resetPassword(req, res) {
+    try {
+      const { token, newPassword } = req.body;
+      console.log("Received token for reset:", token); // এটা যোগ করো
+      console.log("Received new password for reset:", newPassword); // এটা যোগ করো
+
+      if (!token || !newPassword) {
+        return res.status(400).json({
+          success: false,
+          message: "Token and new password are required",
+        });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          resetPasswordToken: token,
+          resetPasswordExpiry: { gt: new Date() },
+        },
+      });
+
+      if (!user) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Invalid or expired reset token" });
+      }
+
+      // Hash new password
+      const saltRounds = 12;
+      const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
+
+      // Update password and clear reset token
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          password: hashedPassword,
+          resetPasswordToken: null,
+          resetPasswordExpiry: null,
+        },
+      });
+
+      res
+        .status(200)
+        .json({ success: true, message: "Password reset successfully" });
+    } catch (error) {
+      console.error("Reset password error:", error);
+      res.status(500).json({ success: false, message: "Server error" });
     }
   }
 }

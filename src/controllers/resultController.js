@@ -199,7 +199,7 @@ class ResultController {
       if (competency) where.competency = competency;
       if (step) where.step = Number.parseInt(step);
 
-      const results = await prisma.testResult.findMany({
+      const latestResult = await prisma.testResult.findFirst({
         where,
         orderBy: { takenAt: "desc" },
         select: {
@@ -214,7 +214,7 @@ class ResultController {
         },
       });
 
-      res.status(200).json({ success: true, data: { results } });
+      res.status(200).json({ success: true, data: { result: latestResult } });
     } catch (error) {
       console.error("Get user results error:", error);
       res.status(500).json({
