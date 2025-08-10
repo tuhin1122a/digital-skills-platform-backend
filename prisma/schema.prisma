@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  email       String       @unique
+  password    String
+  phone       String?      
+  role        Role         @default(STUDENT)
+  isVerified  Boolean      @default(false)
+  otpCode     String?      
+  otpExpiry   DateTime?    
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  // Relations
+  testResults TestResult[]
+  certificates Certificate[]
+}
+
+model Question {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  competency    String
+  level         Level
+  questionText  String
+  options       String[]  // Multiple choice options
+  correctOption Int       // index (0-based)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model TestResult {
+  id             String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String     @db.ObjectId
+  step           Int        // 1, 2, or 3
+  competency     String     // নতুন ফিল্ড যোগ করলাম
+  score          Float      // percentage 0-100
+  totalQuestions Int
+  correctAnswers Int
+  certifiedLevel Level?     // nullable if fail
+  takenAt        DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum CertificateLevel {
+  A
+  B
+  C
+}
+
+model Certificate {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @db.ObjectId
+  level          CertificateLevel
+  competency     String?
+  certificateData String?
+  issuedAt       DateTime @default(now())
+  certificateUrl String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  SUPERVISOR
+}
+
+enum Level {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
